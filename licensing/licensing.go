@@ -12,6 +12,8 @@
 //	2: Grants: modül başına kademe, bitiş, eklenti özellikleri, kotalar; Limits: çekirdek kotaları.
 //	   İmzalarken Modules/Packages Grants'tan doldurulur (eski çekirdekler okumaya devam eder);
 //	   ExpiresAt en geç biten hakkın bitişidir.
+//
+// Sonradan eklenen isteğe bağlı alan (içerik sürümü artmaz, eski lisanslar aynen geçerli): Vertical, iş kolu kodu.
 package licensing
 
 import (
@@ -43,6 +45,10 @@ type License struct {
 	Grants map[string]Grant `json:"grants,omitempty"`
 	// Limits (v2), çekirdek kotaları (ör. "users").
 	Limits map[string]int `json:"limits,omitempty"`
+	// Vertical, müşterinin iş kolunun kodudur (katalogdaki çözüm kodu, ör. "dans-okulu").
+	// Panelin dilini ve başlangıç ayarlarını belirler; hak vermez. Boşsa iş kolu belirtilmemiştir
+	// ve her şey genel dille çalışır. Eski çekirdekler bu alanı yok sayar.
+	Vertical string `json:"vertical,omitempty"`
 }
 
 // Grant, bir modülün lisanstaki hakkıdır.
@@ -81,6 +87,9 @@ func Sign(priv ed25519.PrivateKey, l License) (string, error) {
 	}
 	if !l.ExpiresAt.After(l.IssuedAt) {
 		return "", errors.New("bitiş tarihi veriliş tarihinden sonra olmalı")
+	}
+	if l.Vertical != "" && !module.ValidID(l.Vertical) {
+		return "", fmt.Errorf("iş kolu kodu geçersiz: %q", l.Vertical)
 	}
 	if l.Grants != nil {
 		if err := l.fromGrants(); err != nil {
