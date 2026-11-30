@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -127,5 +128,60 @@ func TestGrantV1(t *testing.T) {
 	}
 	if g, ok := l.Grant("notes"); !ok || g.Tier != "" {
 		t.Fatalf("v1 kademesiz: %+v %v", g, ok)
+	}
+}
+
+func TestVertical(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+
+	// İş kolu lisansla taşınır ve imzayla korunur.
+	l := sample()
+	l.Vertical = "dans-okulu"
+	tok, err := Sign(priv, l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Parse(tok, pub, now)
+	if err != nil || got.Vertical != "dans-okulu" {
+		t.Fatalf("iş kolu okunamadı: %+v %v", got, err)
+	}
+
+	// Belirtilmemişse alan hiç yazılmaz: eski çekirdekler ve eski lisanslar etkilenmez.
+	tok2, err := Sign(priv, sample())
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(strings.Split(tok2, ".")[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(payload), "vertical") {
+		t.Fatalf("iş kolu boşken alan yazılmamalı: %s", payload)
+	}
+	got2, err := Parse(tok2, pub, now)
+	if err != nil || got2.Vertical != "" {
+		t.Fatalf("iş kolsuz lisans: %+v %v", got2, err)
+	}
+
+	// Katalogdaki çözüm kodlarının hepsi geçerli iş kolu kodudur.
+	for _, code := range []string{
+		"hali-yikama", "koltuk-yikama", "dans-okulu", "yuzme-kursu", "muzik-kursu", "dil-kursu", "etut-merkezi",
+		"spor-salonu", "pilates-yoga", "dovus-sporlari", "site-yonetimi", "apartman-yonetimi", "kuafor-berber",
+		"guzellik-merkezi", "oto-servis", "telefon-bilgisayar-tamiri", "beyaz-esya-servisi", "orme-uretim", "kurs-egitim",
+	} {
+		l := sample()
+		l.Vertical = code
+		if _, err := Sign(priv, l); err != nil {
+			t.Errorf("%q: %v", code, err)
+		}
+	}
+
+	// Geçersiz kod imzalanmaz.
+	for _, bad := range []string{"Dans Okulu", "d", "dans_okulu", strings.Repeat("a", 40)} {
+		l := sample()
+		l.Vertical = bad
+		if _, err := Sign(priv, l); err == nil {
+			t.Errorf("%q: hata bekleniyordu", bad)
+		}
 	}
 }
